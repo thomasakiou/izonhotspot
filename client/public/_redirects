@@ -1,0 +1,3 @@
+/api/*  https://vmi2848672.contaboserver.net/izon/api/:splat  200!
+/health  https://vmi2848672.contaboserver.net/izon/health  200!
+/*  /index.html  200
