@@ -1,0 +1,258 @@
+const API_BASE = '/api';
+
+export function getAdminToken() {
+  return localStorage.getItem('izon_admin_token') || '';
+}
+
+export function setAdminToken(token) {
+  if (token) localStorage.setItem('izon_admin_token', token);
+  else localStorage.removeItem('izon_admin_token');
+}
+
+export function getUserToken() {
+  return localStorage.getItem('izon_user_token') || '';
+}
+
+export function setUserToken(token) {
+  if (token) localStorage.setItem('izon_user_token', token);
+  else localStorage.removeItem('izon_user_token');
+}
+
+function userAuthHeaders(extra = {}) {
+  const token = getUserToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
+
+// --- USER AUTH ---
+export async function registerUser(name, email, password) {
+  const res = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Registration failed');
+  return data;
+}
+
+export async function loginUser(email, password) {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Sign in failed');
+  return data;
+}
+
+export async function logoutUser() {
+  await fetch(`${API_BASE}/auth/logout`, {
+    method: 'POST',
+    headers: userAuthHeaders(),
+  }).catch(() => {});
+  setUserToken('');
+}
+
+export async function fetchCurrentUser() {
+  const token = getUserToken();
+  if (!token) return null;
+  const res = await fetch(`${API_BASE}/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    setUserToken('');
+    return null;
+  }
+  return res.json();
+}
+
+// --- PUBLIC META & TRACKS ---
+export async function fetchMeta() {
+  const res = await fetch(`${API_BASE}/meta`);
+  if (!res.ok) throw new Error('Failed to load site metadata');
+  return res.json();
+}
+
+export async function fetchTracks(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') qs.set(k, v);
+  });
+  const res = await fetch(`${API_BASE}/tracks?${qs.toString()}`);
+  if (!res.ok) throw new Error('Failed to load tracks');
+  return res.json();
+}
+
+export async function uploadTrack(formData) {
+  const res = await fetch(`${API_BASE}/tracks`, {
+    method: 'POST',
+    headers: userAuthHeaders(),
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Upload failed');
+  return data;
+}
+
+export async function recordPlay(trackId) {
+  const res = await fetch(`${API_BASE}/tracks/${trackId}/play`, { method: 'POST' });
+  return res.json();
+}
+
+export async function toggleLike(trackId) {
+  const res = await fetch(`${API_BASE}/tracks/${trackId}/like`, {
+    method: 'POST',
+    headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Sign in required');
+  return data;
+}
+
+export function getDownloadUrl(trackId, format = 'mp3') {
+  return `${API_BASE}/tracks/${trackId}/download?format=${encodeURIComponent(format)}`;
+}
+
+// --- PLAYLISTS ---
+export async function fetchPlaylists() {
+  const res = await fetch(`${API_BASE}/playlists`, {
+    headers: userAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Failed to load playlists');
+  return res.json();
+}
+
+export async function createPlaylist(payload, asAdmin = false) {
+  const token = asAdmin ? getAdminToken() : getUserToken();
+  const res = await fetch(`${API_BASE}/playlists`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to create playlist');
+  return data;
+}
+
+export async function updatePlaylist(id, payload) {
+  const res = await fetch(`${API_BASE}/playlists/${id}`, {
+    method: 'PUT',
+    headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to update playlist');
+  return data;
+}
+
+export async function deletePlaylist(id, asAdmin = false) {
+  const token = asAdmin ? getAdminToken() : getUserToken();
+  const res = await fetch(`${API_BASE}/playlists/${id}`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  return res.json();
+}
+
+// --- ADMIN ---
+export async function adminLogin(email, password) {
+  const res = await fetch(`${API_BASE}/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Login failed');
+  return data;
+}
+
+export async function fetchAdminStats() {
+  const res = await fetch(`${API_BASE}/admin/stats`, {
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  if (!res.ok) throw new Error('Unauthorized');
+  return res.json();
+}
+
+export async function adminCreateTrack(formData) {
+  const res = await fetch(`${API_BASE}/admin/tracks`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to add track');
+  return data;
+}
+
+export async function adminUpdateTrack(id, formData) {
+  const res = await fetch(`${API_BASE}/admin/tracks/${id}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Update failed');
+  return data;
+}
+
+export async function adminPatchTrackStatus(id, payload) {
+  const res = await fetch(`${API_BASE}/admin/tracks/${id}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getAdminToken()}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to update status');
+  return data;
+}
+
+export async function adminDeleteTrack(id) {
+  const res = await fetch(`${API_BASE}/admin/tracks/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Delete failed');
+  return data;
+}
+
+export async function adminUpdateSettings(payload) {
+  const res = await fetch(`${API_BASE}/admin/settings`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getAdminToken()}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to update settings');
+  return data;
+}
+
+export function formatDuration(seconds = 0) {
+  const s = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function formatNumber(n = 0) {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  return String(n);
+}
+
+export function formatBytes(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

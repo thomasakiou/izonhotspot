@@ -1,0 +1,13 @@
+{
+  "name": "izon-hotspot",
+  "version": "1.0.0",
+  "description": "Izon Hotspot - Izon & Ijaw Music Streaming, Community Upload & Multi-Format Download Platform",
+  "scripts": {
+    "dev": "concurrently \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "node server/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
