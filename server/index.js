@@ -25,8 +25,27 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@izonhotspot.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'izonadmin2026';
 const activeAdminTokens = new Set(['izon-demo-admin-token']);
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '10mb' }));
+
+app.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, db: 'connected' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 // Store uploaded audio and cover art in memory so we persist them directly in PostgreSQL
 const upload = multer({

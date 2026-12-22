@@ -1,4 +1,28 @@
-const API_BASE = '/api';
+export const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = `${API_ORIGIN}/api`;
+
+export function resolveAssetUrl(url) {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+function normalizeTrack(track) {
+  if (!track) return track;
+  return {
+    ...track,
+    audioUrl: resolveAssetUrl(track.audioUrl),
+    coverUrl: resolveAssetUrl(track.coverUrl),
+  };
+}
+
+function normalizePlaylist(pl) {
+  if (!pl) return pl;
+  return {
+    ...pl,
+    coverUrl: resolveAssetUrl(pl.coverUrl),
+  };
+}
 
 export function getAdminToken() {
   return localStorage.getItem('izon_admin_token') || '';
@@ -81,7 +105,8 @@ export async function fetchTracks(params = {}) {
   });
   const res = await fetch(`${API_BASE}/tracks?${qs.toString()}`);
   if (!res.ok) throw new Error('Failed to load tracks');
-  return res.json();
+  const data = await res.json();
+  return Array.isArray(data) ? data.map(normalizeTrack) : [];
 }
 
 export async function uploadTrack(formData) {
@@ -92,7 +117,7 @@ export async function uploadTrack(formData) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Upload failed');
-  return data;
+  return normalizeTrack(data);
 }
 
 export async function recordPlay(trackId) {
@@ -120,7 +145,8 @@ export async function fetchPlaylists() {
     headers: userAuthHeaders(),
   });
   if (!res.ok) throw new Error('Failed to load playlists');
-  return res.json();
+  const data = await res.json();
+  return Array.isArray(data) ? data.map(normalizePlaylist) : [];
 }
 
 export async function createPlaylist(payload, asAdmin = false) {
@@ -135,7 +161,7 @@ export async function createPlaylist(payload, asAdmin = false) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to create playlist');
-  return data;
+  return normalizePlaylist(data);
 }
 
 export async function updatePlaylist(id, payload) {
@@ -146,7 +172,7 @@ export async function updatePlaylist(id, payload) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to update playlist');
-  return data;
+  return normalizePlaylist(data);
 }
 
 export async function deletePlaylist(id, asAdmin = false) {
@@ -186,7 +212,7 @@ export async function adminCreateTrack(formData) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to add track');
-  return data;
+  return normalizeTrack(data);
 }
 
 export async function adminUpdateTrack(id, formData) {
@@ -197,7 +223,7 @@ export async function adminUpdateTrack(id, formData) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Update failed');
-  return data;
+  return normalizeTrack(data);
 }
 
 export async function adminPatchTrackStatus(id, payload) {
@@ -211,7 +237,7 @@ export async function adminPatchTrackStatus(id, payload) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to update status');
-  return data;
+  return normalizeTrack(data);
 }
 
 export async function adminDeleteTrack(id) {
