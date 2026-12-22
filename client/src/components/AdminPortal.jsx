@@ -103,18 +103,20 @@ export default function AdminPortal({
 
   const loadAdminData = async () => {
     try {
-      const [s, t, u, v, f] = await Promise.all([
-        fetchAdminStats(),
+      const s = await fetchAdminStats();
+      setStats(s);
+
+      const [tRes, uRes, vRes, fRes] = await Promise.allSettled([
         fetchTracks({ includeAll: 'true', sort: 'recent' }),
         fetchAdminUsers(),
         fetchAdminVisitors(),
         fetchAdminFeedback(),
       ]);
-      setStats(s);
-      setAllTracks(t);
-      setUsersList(u);
-      setVisitorData(v);
-      setFeedbackList(f);
+
+      if (tRes.status === 'fulfilled') setAllTracks(tRes.value);
+      if (uRes.status === 'fulfilled') setUsersList(uRes.value);
+      if (vRes.status === 'fulfilled') setVisitorData(vRes.value);
+      if (fRes.status === 'fulfilled') setFeedbackList(fRes.value);
     } catch {
       setAdminToken('');
       setAuthed(false);
