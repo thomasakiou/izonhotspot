@@ -19,7 +19,9 @@ import { generateCoverSvgBuffer } from './audioGen.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 8020;
+
+app.set('trust proxy', 1);
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@izonhotspot.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'izonadmin2026';

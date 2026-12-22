@@ -4,6 +4,18 @@
   publish = "dist"
 
 [[redirects]]
+  from = "/api/*"
+  to = "https://wiseappsdev.cloud/izon/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/health"
+  to = "https://wiseappsdev.cloud/izon/health"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
