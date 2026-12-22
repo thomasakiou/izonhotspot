@@ -5,13 +5,13 @@
 
 [[redirects]]
   from = "/api/*"
-  to = "https://wiseappsdev.cloud/izon/api/:splat"
+  to = "https://vmi2848672.contaboserver.net/izon/api/:splat"
   status = 200
   force = true
 
 [[redirects]]
   from = "/health"
-  to = "https://wiseappsdev.cloud/izon/health"
+  to = "https://vmi2848672.contaboserver.net/izon/health"
   status = 200
   force = true
 
