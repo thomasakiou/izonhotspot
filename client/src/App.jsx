@@ -31,6 +31,7 @@ import {
   formatNumber,
   logoutUser,
   recordPlay,
+  resolveAssetUrl,
   toggleLike,
   updatePlaylist,
 } from './api';
@@ -573,7 +574,14 @@ export default function App() {
                       : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                   }`}
                 >
-                  <img src={pl.coverUrl} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
+                  <img
+                    src={pl.coverUrl || resolveAssetUrl('/api/tracks/default-cover')}
+                    onError={(e) => {
+                      e.currentTarget.src = resolveAssetUrl('/api/tracks/default-cover');
+                    }}
+                    alt=""
+                    className="w-8 h-8 rounded-lg object-cover shrink-0"
+                  />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">{pl.name}</p>
                     <p className="text-[10px] text-slate-500 truncate">{pl.trackIds.length} tracks</p>
@@ -710,7 +718,10 @@ export default function App() {
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 p-6 rounded-3xl bg-gradient-to-br from-emerald-950/70 via-[#0f1722] to-amber-950/40 border border-white/10">
                   <img
-                    src={activePlaylist.coverUrl}
+                    src={activePlaylist.coverUrl || resolveAssetUrl('/api/tracks/default-cover')}
+                    onError={(e) => {
+                      e.currentTarget.src = resolveAssetUrl('/api/tracks/default-cover');
+                    }}
                     alt={activePlaylist.name}
                     className="w-36 h-36 rounded-2xl object-cover shadow-2xl border border-white/15"
                   />
@@ -949,7 +960,10 @@ export default function App() {
                           className="group p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] flex items-center gap-4 cursor-pointer transition"
                         >
                           <img
-                            src={pl.coverUrl}
+                            src={pl.coverUrl || resolveAssetUrl('/api/tracks/default-cover')}
+                            onError={(e) => {
+                              e.currentTarget.src = resolveAssetUrl('/api/tracks/default-cover');
+                            }}
                             alt={pl.name}
                             className="w-16 h-16 rounded-xl object-cover shadow-md shrink-0"
                           />

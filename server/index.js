@@ -263,12 +263,12 @@ app.get('/api/tracks', async (req, res) => {
   }
 });
 
-// Fallback SVG cover for empty playlists (must be defined BEFORE /api/tracks/:id)
+// Fallback SVG thumbnail for empty playlists (must be defined BEFORE /api/tracks/:id)
 app.get('/api/tracks/default-cover', (req, res) => {
   const buf = generateCoverSvgBuffer({
     title: 'Izon Playlist',
-    artist: 'Izon Hotspot',
-    genre: 'Collection',
+    artist: 'Add Your Favourite Tracks',
+    genre: 'Playlist',
     paletteIndex: 2,
   });
   res.setHeader('Content-Type', 'image/svg+xml');
@@ -532,17 +532,20 @@ app.get('/api/playlists', async (req, res) => {
       ));
     }
     res.json(
-      rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        description: r.description,
-        coverUrl: r.cover_url,
-        trackIds: r.track_ids || [],
-        isCurated: r.is_curated,
-        userId: r.user_id,
-        createdBy: r.created_by,
-        createdAt: r.created_at,
-      }))
+      rows.map((r) => {
+        const ids = r.track_ids || [];
+        return {
+          id: r.id,
+          name: r.name,
+          description: r.description,
+          coverUrl: ids.length > 0 && r.cover_url ? r.cover_url : '/api/tracks/default-cover',
+          trackIds: ids,
+          isCurated: r.is_curated,
+          userId: r.user_id,
+          createdBy: r.created_by,
+          createdAt: r.created_at,
+        };
+      })
     );
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -554,12 +557,13 @@ app.get('/api/playlists/:id', async (req, res) => {
     const { rows } = await pool.query('SELECT * FROM playlists WHERE id = $1', [req.params.id]);
     const r = rows[0];
     if (!r) return res.status(404).json({ error: 'Playlist not found' });
+    const ids = r.track_ids || [];
     res.json({
       id: r.id,
       name: r.name,
       description: r.description,
-      coverUrl: r.cover_url,
-      trackIds: r.track_ids || [],
+      coverUrl: ids.length > 0 && r.cover_url ? r.cover_url : '/api/tracks/default-cover',
+      trackIds: ids,
       isCurated: r.is_curated,
       userId: r.user_id,
       createdBy: r.created_by,
@@ -636,7 +640,7 @@ app.put('/api/playlists/:id', requireUser, async (req, res) => {
     const name = req.body.name !== undefined ? req.body.name.trim() || pl.name : pl.name;
     const description = req.body.description !== undefined ? req.body.description.trim() : pl.description;
     const trackIds = Array.isArray(req.body.trackIds) ? req.body.trackIds : pl.track_ids;
-    const coverUrl = trackIds[0] ? `/api/tracks/${trackIds[0]}/cover` : pl.cover_url;
+    const coverUrl = trackIds[0] ? `/api/tracks/${trackIds[0]}/cover` : '/api/tracks/default-cover';
 
     const { rows } = await pool.query(
       `UPDATE playlists SET name = $1, description = $2, track_ids = $3::jsonb, cover_url = $4
