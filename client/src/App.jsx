@@ -48,6 +48,7 @@ export default function App() {
   const [tracks, setTracks] = useState([]);
   const [playlists, setPlaylists] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // User Auth State
   const [user, setUser] = useState(null);
@@ -105,6 +106,7 @@ export default function App() {
   }, []);
 
   const loadAll = async () => {
+    setLoadError('');
     try {
       const [m, t, p, me] = await Promise.all([
         fetchMeta(),
@@ -120,6 +122,8 @@ export default function App() {
         setUser(me.user);
         setLikedIds(me.likedTrackIds || []);
       }
+    } catch (err) {
+      setLoadError(err.message || 'Unable to connect to the Izon Hotspot backend API.');
     } finally {
       setLoading(false);
     }
@@ -629,6 +633,20 @@ export default function App() {
           <div className="flex-1 overflow-y-auto p-4 md:p-7 space-y-8">
             {loading ? (
               <div className="py-20 text-center text-slate-400 text-sm">Loading Izon Hotspot catalog...</div>
+            ) : loadError ? (
+              <div className="max-w-lg mx-auto my-12 p-6 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-center space-y-3">
+                <h2 className="text-lg font-bold text-white">Backend Connection Error</h2>
+                <p className="text-xs text-rose-300">{loadError}</p>
+                <p className="text-xs text-slate-400">
+                  Ensure your Contabo backend is running and <code className="text-emerald-300">VITE_API_URL</code> is configured in Netlify.
+                </p>
+                <button
+                  onClick={loadAll}
+                  className="px-5 py-2 rounded-full bg-emerald-500 text-slate-950 font-bold text-xs cursor-pointer"
+                >
+                  Retry Connection
+                </button>
+              </div>
             ) : view === 'playlist' && activePlaylist ? (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 p-6 rounded-3xl bg-gradient-to-br from-emerald-950/70 via-[#0f1722] to-amber-950/40 border border-white/10">
