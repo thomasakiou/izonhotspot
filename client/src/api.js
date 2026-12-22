@@ -166,6 +166,13 @@ export async function fetchPlaylists() {
   return Array.isArray(data) ? data.map(normalizePlaylist) : [];
 }
 
+export async function fetchPlaylistById(id) {
+  const res = await fetch(`${API_BASE}/playlists/${id}`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  return normalizePlaylist(data);
+}
+
 export async function createPlaylist(payload, asAdmin = false) {
   const token = asAdmin ? getAdminToken() : getUserToken();
   const res = await fetch(`${API_BASE}/playlists`, {

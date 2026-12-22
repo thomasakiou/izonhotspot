@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Pause, Download, Heart, Plus, Headphones, Sparkles } from 'lucide-react';
+import { Play, Pause, Download, Heart, Plus, Headphones, Sparkles, Share2 } from 'lucide-react';
 import { formatDuration, formatNumber } from '../api';
 
 export default function TrackCard({
@@ -11,6 +11,7 @@ export default function TrackCard({
   onPlay,
   onToggleLike,
   onOpenDownload,
+  onOpenShare,
   onAddToPlaylist,
 }) {
   const [showPlaylistMenu, setShowPlaylistMenu] = useState(false);
@@ -95,6 +96,14 @@ export default function TrackCard({
             }`}
           >
             <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
+          </button>
+
+          <button
+            onClick={() => onOpenShare?.(track)}
+            title="Share to Social Media"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-white/10 transition cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
           </button>
 
           <button

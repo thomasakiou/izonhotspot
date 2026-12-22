@@ -9,6 +9,7 @@ import {
   Copy,
   FileAudio,
   Sparkles,
+  Share2,
 } from 'lucide-react';
 import { formatBytes, formatDuration, formatNumber, getDownloadUrl } from '../api';
 
@@ -17,6 +18,7 @@ export default function DownloadModal({
   formats = [],
   onClose,
   onPlay,
+  onOpenShare,
   onDownloaded,
 }) {
   const [downloadedFmt, setDownloadedFmt] = useState(null);
@@ -98,10 +100,10 @@ export default function DownloadModal({
                 <Play className="w-4 h-4 fill-current" /> Stream Now
               </button>
               <button
-                onClick={handleShare}
+                onClick={() => onOpenShare ? onOpenShare(track) : handleShare()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-medium transition cursor-pointer"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
                 {copied ? 'Link Copied' : 'Share Track'}
               </button>
             </div>

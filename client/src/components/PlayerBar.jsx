@@ -11,6 +11,7 @@ import {
   Heart,
   Download,
   ListMusic,
+  Share2,
 } from 'lucide-react';
 import { formatDuration } from '../api';
 
@@ -35,6 +36,7 @@ export default function PlayerBar({
   onToggleRepeat,
   onToggleLike,
   onOpenDownload,
+  onOpenShare,
   onToggleQueue,
 }) {
   if (!currentTrack) {
@@ -164,8 +166,16 @@ export default function PlayerBar({
         </div>
       </div>
 
-      {/* Right: Download, Queue & Volume */}
-      <div className="hidden sm:flex items-center justify-end gap-2.5 w-1/3 max-w-xs">
+      {/* Right: Share, Download, Queue & Volume */}
+      <div className="hidden sm:flex items-center justify-end gap-2 w-1/3 max-w-xs">
+        <button
+          onClick={() => onOpenShare?.(currentTrack)}
+          title="Share Track"
+          className="p-2 rounded-full text-slate-400 hover:text-emerald-300 hover:bg-white/10 transition cursor-pointer"
+        >
+          <Share2 className="w-4 h-4" />
+        </button>
+
         <button
           onClick={() => onOpenDownload(currentTrack)}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold transition cursor-pointer"

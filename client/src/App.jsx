@@ -18,11 +18,13 @@ import {
   LogOut,
   Sun,
   Moon,
+  Share2,
 } from 'lucide-react';
 import {
   createPlaylist,
   fetchCurrentUser,
   fetchMeta,
+  fetchPlaylistById,
   fetchPlaylists,
   fetchTracks,
   formatDuration,
@@ -38,6 +40,7 @@ import DownloadModal from './components/DownloadModal';
 import UploadModal from './components/UploadModal';
 import AdminPortal from './components/AdminPortal';
 import AuthModal from './components/AuthModal';
+import ShareModal from './components/ShareModal';
 
 const ADMIN_PATH = '/izon-admin';
 
@@ -83,6 +86,7 @@ export default function App() {
 
   // Modals & Drawers
   const [downloadTrack, setDownloadTrack] = useState(null);
+  const [shareItem, setShareItem] = useState(null);
   const [showUpload, setShowUpload] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
@@ -121,6 +125,28 @@ export default function App() {
       if (me) {
         setUser(me.user);
         setLikedIds(me.likedTrackIds || []);
+      }
+
+      // Handle shared ?track=<id> or ?playlist=<id> links on initial load
+      const params = new URLSearchParams(window.location.search);
+      const sharedTrackId = params.get('track');
+      const sharedPlaylistId = params.get('playlist');
+      if (sharedTrackId) {
+        const found = t.find((item) => item.id === sharedTrackId);
+        if (found) setDownloadTrack(found);
+      } else if (sharedPlaylistId) {
+        const existingPl = p.find((item) => item.id === sharedPlaylistId);
+        if (existingPl) {
+          setActivePlaylistId(existingPl.id);
+          setView('playlist');
+        } else {
+          const fetchedPl = await fetchPlaylistById(sharedPlaylistId);
+          if (fetchedPl) {
+            setPlaylists((prev) => [fetchedPl, ...prev]);
+            setActivePlaylistId(fetchedPl.id);
+            setView('playlist');
+          }
+        }
       }
     } catch (err) {
       setLoadError(err.message || 'Unable to connect to the Izon Hotspot backend API.');
@@ -310,6 +336,28 @@ export default function App() {
       setCreatingPlaylist(false);
       setActivePlaylistId(created.id);
       setView('playlist');
+    });
+  };
+
+  const openTrackShare = (track) => {
+    if (!track) return;
+    setShareItem({
+      type: 'track',
+      id: track.id,
+      title: track.title,
+      subtitle: track.artist,
+      coverUrl: track.coverUrl,
+    });
+  };
+
+  const openPlaylistShare = (playlist) => {
+    if (!playlist) return;
+    setShareItem({
+      type: 'playlist',
+      id: playlist.id,
+      title: playlist.name,
+      subtitle: `${playlist.trackIds.length} Izon tracks`,
+      coverUrl: playlist.coverUrl,
     });
   };
 
@@ -671,6 +719,12 @@ export default function App() {
                       >
                         <Play className="w-4 h-4 fill-current" /> Play Playlist
                       </button>
+                      <button
+                        onClick={() => openPlaylistShare(activePlaylist)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white border border-white/15 font-semibold text-xs cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4 text-emerald-400" /> Share Playlist
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -757,6 +811,7 @@ export default function App() {
                       onPlay={(t) => playTrack(t, likedTracks)}
                       onToggleLike={handleToggleLike}
                       onOpenDownload={setDownloadTrack}
+                      onOpenShare={openTrackShare}
                       onAddToPlaylist={handleAddToPlaylist}
                     />
                   ))}
@@ -801,6 +856,12 @@ export default function App() {
                           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 transition cursor-pointer"
                         >
                           <Download className="w-4 h-4 text-amber-400" /> Download Formats
+                        </button>
+                        <button
+                          onClick={() => openTrackShare(spotlightTrack)}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 transition cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4 text-emerald-400" /> Share
                         </button>
                         <span className="text-xs text-slate-400">
                           {formatNumber(spotlightTrack.plays)} plays • {formatNumber(spotlightTrack.downloads)} downloads
@@ -901,6 +962,7 @@ export default function App() {
                           onPlay={(t) => playTrack(t, filteredTracks)}
                           onToggleLike={handleToggleLike}
                           onOpenDownload={setDownloadTrack}
+                          onOpenShare={openTrackShare}
                           onAddToPlaylist={handleAddToPlaylist}
                         />
                       ))}
@@ -974,6 +1036,7 @@ export default function App() {
         onToggleRepeat={() => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))}
         onToggleLike={handleToggleLike}
         onOpenDownload={setDownloadTrack}
+        onOpenShare={openTrackShare}
         onToggleQueue={() => setShowQueue((q) => !q)}
       />
 
@@ -984,8 +1047,16 @@ export default function App() {
           formats={meta.formats}
           onClose={() => setDownloadTrack(null)}
           onPlay={(t) => playTrack(t, tracks)}
+          onOpenShare={(t) => {
+            setDownloadTrack(null);
+            openTrackShare(t);
+          }}
           onDownloaded={handleDownloaded}
         />
+      )}
+
+      {shareItem && (
+        <ShareModal item={shareItem} onClose={() => setShareItem(null)} />
       )}
 
       {showUpload && (

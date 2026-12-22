@@ -536,6 +536,27 @@ app.get('/api/playlists', async (req, res) => {
   }
 });
 
+app.get('/api/playlists/:id', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM playlists WHERE id = $1', [req.params.id]);
+    const r = rows[0];
+    if (!r) return res.status(404).json({ error: 'Playlist not found' });
+    res.json({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      coverUrl: r.cover_url,
+      trackIds: r.track_ids || [],
+      isCurated: r.is_curated,
+      userId: r.user_id,
+      createdBy: r.created_by,
+      createdAt: r.created_at,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/playlists', async (req, res) => {
   try {
     const auth = req.headers.authorization || '';
