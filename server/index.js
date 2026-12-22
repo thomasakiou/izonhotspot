@@ -263,6 +263,19 @@ app.get('/api/tracks', async (req, res) => {
   }
 });
 
+// Fallback SVG cover for empty playlists (must be defined BEFORE /api/tracks/:id)
+app.get('/api/tracks/default-cover', (req, res) => {
+  const buf = generateCoverSvgBuffer({
+    title: 'Izon Playlist',
+    artist: 'Izon Hotspot',
+    genre: 'Collection',
+    paletteIndex: 2,
+  });
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.end(buf);
+});
+
 app.get('/api/tracks/:id', async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -669,18 +682,6 @@ app.delete('/api/playlists/:id', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
-
-// Fallback SVG cover for empty playlists
-app.get('/api/tracks/default-cover', (req, res) => {
-  const buf = generateCoverSvgBuffer({
-    title: 'Izon Playlist',
-    artist: 'Izon Hotspot',
-    genre: 'Collection',
-    paletteIndex: 2,
-  });
-  res.setHeader('Content-Type', 'image/svg+xml');
-  res.end(buf);
 });
 
 // --- ADMIN AUTH & MANAGEMENT ---

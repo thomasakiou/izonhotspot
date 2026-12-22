@@ -126,7 +126,7 @@ export default function TrackCard({
           {showPlaylistMenu && (
             <div
               onMouseLeave={() => setShowPlaylistMenu(false)}
-              className="absolute bottom-9 right-0 w-48 bg-[#121922] border border-white/15 rounded-xl shadow-2xl p-1.5 z-30"
+              className="absolute bottom-8 right-0 w-52 bg-[#121922] border border-white/15 rounded-xl shadow-2xl p-1.5 z-30"
             >
               <p className="text-[10px] uppercase tracking-wider text-slate-400 px-2 py-1 font-semibold">
                 Add to Playlist
@@ -134,18 +134,26 @@ export default function TrackCard({
               {playlists.length === 0 ? (
                 <p className="text-xs text-slate-500 px-2 py-1.5">No playlists yet</p>
               ) : (
-                playlists.map((pl) => (
-                  <button
-                    key={pl.id}
-                    onClick={() => {
-                      onAddToPlaylist(pl.id, track.id);
-                      setShowPlaylistMenu(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-200 hover:bg-emerald-500/20 hover:text-emerald-300 truncate cursor-pointer"
-                  >
-                    {pl.name}
-                  </button>
-                ))
+                playlists.map((pl) => {
+                  const alreadyIn = (pl.trackIds || []).includes(track.id);
+                  return (
+                    <button
+                      key={pl.id}
+                      onClick={() => {
+                        onAddToPlaylist(pl.id, track.id);
+                        setShowPlaylistMenu(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 truncate cursor-pointer ${
+                        alreadyIn
+                          ? 'text-emerald-400 bg-emerald-500/10'
+                          : 'text-slate-200 hover:bg-emerald-500/20 hover:text-emerald-300'
+                      }`}
+                    >
+                      <span className="truncate">{pl.name}</span>
+                      {alreadyIn && <span className="text-[10px] font-bold shrink-0">Added</span>}
+                    </button>
+                  );
+                })
               )}
             </div>
           )}

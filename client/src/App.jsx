@@ -91,6 +91,12 @@ export default function App() {
   const [showQueue, setShowQueue] = useState(false);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [toast, setToast] = useState('');
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2800);
+  };
 
   // Audio Player State
   const [queue, setQueue] = useState([]);
@@ -303,12 +309,17 @@ export default function App() {
   const handleAddToPlaylist = (playlistId, trackId) => {
     requireAuth('Sign in or create an account to add songs to playlists.', async () => {
       const pl = playlists.find((p) => p.id === playlistId);
-      if (!pl || pl.trackIds.includes(trackId)) return;
+      if (!pl) return;
+      if (pl.trackIds.includes(trackId)) {
+        showToast(`Already in "${pl.name}"`);
+        return;
+      }
       try {
         const updated = await updatePlaylist(playlistId, { trackIds: [...pl.trackIds, trackId] });
         setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? updated : p)));
+        showToast(`Added to "${pl.name}"`);
       } catch (err) {
-        alert(err.message);
+        showToast(err.message || 'Could not add to playlist');
       }
     });
   };
@@ -775,11 +786,42 @@ export default function App() {
                       </div>
                     ))}
                   {activePlaylist.trackIds.length === 0 && (
-                    <p className="text-sm text-slate-400 py-8 text-center">
-                      This playlist is empty. Click the <strong>+</strong> button on any track card to add songs!
+                    <p className="text-sm text-slate-400 py-4 text-center">
+                      This playlist is empty. Add songs below or click <strong>+</strong> on any track card!
                     </p>
                   )}
                 </div>
+
+                {/* Add Songs Directly Inside User's Playlist */}
+                {user && activePlaylist.userId === user.id && (
+                  <div className="pt-4 border-t border-white/10 space-y-3">
+                    <h3 className="text-sm font-bold text-white">Add Izon Songs to "{activePlaylist.name}"</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                      {tracks
+                        .filter((t) => !activePlaylist.trackIds.includes(t.id))
+                        .map((track) => (
+                          <div
+                            key={track.id}
+                            className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img src={track.coverUrl} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-white truncate">{track.title}</p>
+                                <p className="text-[11px] text-slate-400 truncate">{track.artist}</p>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleAddToPlaylist(activePlaylist.id, track.id)}
+                              className="px-3 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] shrink-0 cursor-pointer"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : view === 'liked' ? (
               <div className="space-y-6">
@@ -1057,6 +1099,12 @@ export default function App() {
 
       {shareItem && (
         <ShareModal item={shareItem} onClose={() => setShareItem(null)} />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-24 right-5 z-50 px-4 py-2.5 rounded-full bg-emerald-500 text-slate-950 font-bold text-xs shadow-2xl">
+          {toast}
+        </div>
       )}
 
       {showUpload && (
