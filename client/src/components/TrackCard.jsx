@@ -18,7 +18,7 @@ export default function TrackCard({
 
   return (
     <div
-      className={`group relative rounded-2xl p-3.5 transition-all duration-200 border ${
+      className={`group relative rounded-2xl p-2.5 sm:p-3.5 transition-all duration-200 border ${
         isCurrent
           ? 'bg-emerald-500/10 border-emerald-500/40 shadow-lg shadow-emerald-950/30'
           : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/[0.06] hover:border-white/15'
@@ -75,49 +75,51 @@ export default function TrackCard({
       </div>
 
       {/* Stats & Actions */}
-      <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between gap-1 text-xs text-slate-400">
-        <div className="flex items-center gap-2.5">
+      <div className="mt-2.5 pt-2.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-400">
+        <div className="flex items-center gap-2.5 text-[11px]">
           <span className="inline-flex items-center gap-1" title="Plays">
-            <Headphones className="w-3.5 h-3.5 text-slate-500" />
+            <Headphones className="w-3 h-3 text-slate-500" />
             {formatNumber(track.plays)}
           </span>
           <span className="inline-flex items-center gap-1" title="Downloads">
-            <Download className="w-3.5 h-3.5 text-amber-400/80" />
+            <Download className="w-3 h-3 text-amber-400/80" />
             {formatNumber(track.downloads)}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 relative">
-          <button
-            onClick={() => onToggleLike(track.id)}
-            title="Like"
-            className={`p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer ${
-              isLiked ? 'text-rose-500' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-          </button>
+        <div className="flex items-center justify-between sm:justify-end gap-1 relative w-full sm:w-auto">
+          <div className="flex items-center gap-0.5">
+            <button
+              onClick={() => onToggleLike(track.id)}
+              title="Like"
+              className={`p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer ${
+                isLiked ? 'text-rose-500' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
+            </button>
 
-          <button
-            onClick={() => onOpenShare?.(track)}
-            title="Share to Social Media"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-white/10 transition cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-          </button>
+            <button
+              onClick={() => onOpenShare?.(track)}
+              title="Share to Social Media"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-white/10 transition cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+            </button>
 
-          <button
-            onClick={() => setShowPlaylistMenu((v) => !v)}
-            title="Add to Playlist"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
+            <button
+              onClick={() => setShowPlaylistMenu((v) => !v)}
+              title="Add to Playlist"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <button
             onClick={() => onOpenDownload(track)}
             title="Download in multiple formats"
-            className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1 transition cursor-pointer"
+            className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1 transition shrink-0 cursor-pointer"
           >
             <Download className="w-3 h-3" />
             Get

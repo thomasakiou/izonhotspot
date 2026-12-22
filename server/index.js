@@ -73,10 +73,10 @@ async function getUserFromRequest(req) {
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.email, u.role
+    `SELECT u.id, u.name, u.email, u.role, u.status
      FROM sessions s
      JOIN users u ON u.id = s.user_id
-     WHERE s.token = $1`,
+     WHERE s.token = $1 AND COALESCE(u.status, 'active') = 'active'`,
     [token]
   );
   return rows[0] || null;
@@ -157,12 +157,15 @@ app.post('/api/auth/login', async (req, res) => {
     }
     const cleanEmail = email.trim().toLowerCase();
     const { rows } = await pool.query(
-      'SELECT id, name, email, password_hash, role FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash, role, status FROM users WHERE email = $1',
       [cleanEmail]
     );
     const user = rows[0];
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    if (user.status === 'suspended') {
+      return res.status(403).json({ error: 'Your account has been suspended by an administrator.' });
     }
 
     const token = uuidv4();
@@ -197,6 +200,48 @@ app.get('/api/auth/me', async (req, res) => {
       user,
       likedTrackIds: likesRes.rows.map((r) => r.track_id),
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- VISITOR TRACKING ---
+app.post('/api/visitors/track', async (req, res) => {
+  try {
+    const user = await getUserFromRequest(req);
+    const { visitorId, page = '/', referrer = '' } = req.body || {};
+    const forwarded = req.headers['x-forwarded-for'];
+    const ip = (Array.isArray(forwarded) ? forwarded[0] : String(forwarded || req.ip || ''))
+      .split(',')[0]
+      .trim()
+      .replace(/^::ffff:/, '');
+    const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+
+    if (visitorId) {
+      const { rows } = await pool.query(
+        `UPDATE visitors
+         SET visit_count = visit_count + 1,
+             last_seen = NOW(),
+             page = $1,
+             ip_address = COALESCE(NULLIF($2, ''), ip_address),
+             user_agent = COALESCE(NULLIF($3, ''), user_agent),
+             user_id = COALESCE($4, user_id)
+         WHERE id = $5
+         RETURNING id`,
+        [String(page).slice(0, 200), ip, ua, user?.id || null, visitorId]
+      );
+      if (rows[0]) {
+        return res.json({ visitorId: rows[0].id });
+      }
+    }
+
+    const newId = uuidv4();
+    await pool.query(
+      `INSERT INTO visitors (id, ip_address, user_agent, page, referrer, user_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [newId, ip, ua, String(page).slice(0, 200), String(referrer).slice(0, 300), user?.id || null]
+    );
+    res.status(201).json({ visitorId: newId });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -377,6 +422,68 @@ app.get('/api/tracks/:id/download', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${cleanName}.${safeFormat}"`);
     res.setHeader('Content-Length', track.audio_data.length);
     res.end(track.audio_data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- TRACK COMMENTS ---
+app.get('/api/tracks/:id/comments', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, track_id, user_id, author_name, message, created_at
+       FROM track_comments
+       WHERE track_id = $1
+       ORDER BY created_at DESC`,
+      [req.params.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/tracks/:id/comments', requireUser, async (req, res) => {
+  try {
+    const message = String(req.body?.message || '').trim();
+    if (!message) return res.status(400).json({ error: 'Comment cannot be empty.' });
+
+    const id = uuidv4();
+    const { rows } = await pool.query(
+      `INSERT INTO track_comments (id, track_id, user_id, author_name, message)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, track_id, user_id, author_name, message, created_at`,
+      [id, req.params.id, req.user.id, req.user.name, message.slice(0, 1000)]
+    );
+    await logActivity('comment', `${req.user.name} commented on a track`);
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- USER FEEDBACK / SUPPORT TO ADMIN ---
+app.post('/api/feedback', async (req, res) => {
+  try {
+    const user = await getUserFromRequest(req);
+    const senderName = String(req.body?.senderName || user?.name || '').trim();
+    const senderEmail = String(req.body?.senderEmail || user?.email || '').trim();
+    const category = String(req.body?.category || 'General Feedback').trim();
+    const message = String(req.body?.message || '').trim();
+
+    if (!senderName || !message) {
+      return res.status(400).json({ error: 'Your name and message are required.' });
+    }
+
+    const id = uuidv4();
+    const { rows } = await pool.query(
+      `INSERT INTO admin_feedback (id, user_id, sender_name, sender_email, category, message)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [id, user?.id || null, senderName.slice(0, 100), senderEmail.slice(0, 150), category.slice(0, 80), message.slice(0, 2000)]
+    );
+    await logActivity('feedback', `New ${category} message from ${senderName}`);
+    res.status(201).json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -704,7 +811,7 @@ app.post('/api/admin/login', (req, res) => {
 
 app.get('/api/admin/stats', requireAdmin, async (req, res) => {
   try {
-    const [tracksRes, playlistsRes, usersRes, genreRes, actRes] = await Promise.all([
+    const [tracksRes, playlistsRes, usersRes, visitorsRes, genreRes, actRes] = await Promise.all([
       pool.query(`
         SELECT
           COUNT(*)::int AS total,
@@ -718,6 +825,7 @@ app.get('/api/admin/stats', requireAdmin, async (req, res) => {
       `),
       pool.query('SELECT COUNT(*)::int AS total FROM playlists'),
       pool.query('SELECT COUNT(*)::int AS total FROM users'),
+      pool.query('SELECT COUNT(*)::int AS total, COALESCE(SUM(visit_count), 0)::int AS views FROM visitors'),
       pool.query('SELECT genre, COUNT(*)::int AS count FROM tracks GROUP BY genre'),
       pool.query('SELECT id, type, message, created_at AS timestamp FROM activity ORDER BY created_at DESC LIMIT 20'),
     ]);
@@ -733,12 +841,156 @@ app.get('/api/admin/stats', requireAdmin, async (req, res) => {
       hiddenTracks: t.hidden,
       totalPlaylists: playlistsRes.rows[0].total,
       totalUsers: usersRes.rows[0].total,
+      totalVisitors: visitorsRes.rows[0].total,
+      totalPageViews: visitorsRes.rows[0].views,
       totalPlays: t.plays,
       totalDownloads: t.downloads,
       totalLikes: t.likes,
       genreCounts,
       activity: actRes.rows,
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- ADMIN VISITORS MANAGEMENT ---
+app.get('/api/admin/visitors', requireAdmin, async (req, res) => {
+  try {
+    const [summaryRes, listRes] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_visitors,
+          COALESCE(SUM(visit_count), 0)::int AS total_page_views,
+          COUNT(*) FILTER (WHERE last_seen >= CURRENT_DATE)::int AS today_visitors
+        FROM visitors
+      `),
+      pool.query(`
+        SELECT v.id, v.ip_address, v.user_agent, v.page, v.referrer, v.visit_count,
+               v.first_seen, v.last_seen, u.name AS user_name, u.email AS user_email
+        FROM visitors v
+        LEFT JOIN users u ON u.id = v.user_id
+        ORDER BY v.last_seen DESC
+        LIMIT 150
+      `),
+    ]);
+
+    const s = summaryRes.rows[0];
+    res.json({
+      totalVisitors: s.total_visitors,
+      totalPageViews: s.total_page_views,
+      todayVisitors: s.today_visitors,
+      visitors: listRes.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/visitors/:id', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM visitors WHERE id = $1', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/visitors', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM visitors');
+    await logActivity('system', 'Admin cleared visitor logs');
+    res.json({ cleared: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- ADMIN ACCOUNTS (USERS) MANAGEMENT ---
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT u.id, u.name, u.email, u.role, COALESCE(u.status, 'active') AS status, u.created_at,
+             (SELECT COUNT(*)::int FROM tracks t WHERE t.user_id = u.id) AS tracks_count,
+             (SELECT COUNT(*)::int FROM playlists p WHERE p.user_id = u.id) AS playlists_count,
+             (SELECT COUNT(*)::int FROM user_likes l WHERE l.user_id = u.id) AS likes_count
+      FROM users u
+      ORDER BY u.created_at DESC
+    `);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/users/:id/status', requireAdmin, async (req, res) => {
+  try {
+    const nextStatus = req.body?.status === 'suspended' ? 'suspended' : 'active';
+    const { rows } = await pool.query(
+      'UPDATE users SET status = $1 WHERE id = $2 RETURNING id, name, email, status',
+      [nextStatus, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Account not found' });
+    if (nextStatus === 'suspended') {
+      await pool.query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
+    }
+    await logActivity('user', `Admin set account ${rows[0].email} to ${nextStatus}`);
+    res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await pool.query('DELETE FROM users WHERE id = $1 RETURNING id, email', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Account not found' });
+    await logActivity('user', `Admin deleted account ${rows[0].email}`);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- ADMIN FEEDBACK & COMMENTS MODERATION ---
+app.get('/api/admin/feedback', requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM admin_feedback ORDER BY created_at DESC LIMIT 200'
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/feedback/:id/status', requireAdmin, async (req, res) => {
+  try {
+    const status = req.body?.status === 'resolved' ? 'resolved' : 'open';
+    const { rows } = await pool.query(
+      'UPDATE admin_feedback SET status = $1 WHERE id = $2 RETURNING *',
+      [status, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Message not found' });
+    res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/feedback/:id', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM admin_feedback WHERE id = $1', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/comments/:id', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM track_comments WHERE id = $1', [req.params.id]);
+    res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -272,6 +272,135 @@ export async function adminDeleteTrack(id) {
   return data;
 }
 
+export async function trackVisitor(page = '/') {
+  try {
+    const visitorId = localStorage.getItem('izon_visitor_id') || '';
+    const res = await fetch(`${API_BASE}/visitors/track`, {
+      method: 'POST',
+      headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        visitorId,
+        page,
+        referrer: document.referrer || '',
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.visitorId) localStorage.setItem('izon_visitor_id', data.visitorId);
+    }
+  } catch {}
+}
+
+export async function fetchAdminVisitors() {
+  const res = await fetch(`${API_BASE}/admin/visitors`, {
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  if (!res.ok) throw new Error('Failed to load visitors');
+  return res.json();
+}
+
+export async function adminDeleteVisitor(id) {
+  const res = await fetch(`${API_BASE}/admin/visitors/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  return res.json();
+}
+
+export async function adminClearVisitors() {
+  const res = await fetch(`${API_BASE}/admin/visitors`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  return res.json();
+}
+
+export async function fetchAdminUsers() {
+  const res = await fetch(`${API_BASE}/admin/users`, {
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  if (!res.ok) throw new Error('Failed to load accounts');
+  return res.json();
+}
+
+export async function adminToggleUserStatus(id, status) {
+  const res = await fetch(`${API_BASE}/admin/users/${id}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getAdminToken()}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to update account');
+  return data;
+}
+
+export async function adminDeleteUser(id) {
+  const res = await fetch(`${API_BASE}/admin/users/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  return res.json();
+}
+
+export async function fetchTrackComments(trackId) {
+  const res = await fetch(`${API_BASE}/tracks/${trackId}/comments`);
+  if (!res.ok) return [];
+  return res.json();
+}
+
+export async function postTrackComment(trackId, message) {
+  const res = await fetch(`${API_BASE}/tracks/${trackId}/comments`, {
+    method: 'POST',
+    headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ message }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to post comment');
+  return data;
+}
+
+export async function sendFeedbackToAdmin(payload) {
+  const res = await fetch(`${API_BASE}/feedback`, {
+    method: 'POST',
+    headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to send message');
+  return data;
+}
+
+export async function fetchAdminFeedback() {
+  const res = await fetch(`${API_BASE}/admin/feedback`, {
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  if (!res.ok) throw new Error('Failed to load messages');
+  return res.json();
+}
+
+export async function adminUpdateFeedbackStatus(id, status) {
+  const res = await fetch(`${API_BASE}/admin/feedback/${id}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getAdminToken()}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  return res.json();
+}
+
+export async function adminDeleteFeedback(id) {
+  const res = await fetch(`${API_BASE}/admin/feedback/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${getAdminToken()}` },
+  });
+  return res.json();
+}
+
 export async function adminUpdateSettings(payload) {
   const res = await fetch(`${API_BASE}/admin/settings`, {
     method: 'PUT',

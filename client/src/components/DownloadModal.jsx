@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Download,
@@ -10,12 +10,23 @@ import {
   FileAudio,
   Sparkles,
   Share2,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
-import { formatBytes, formatDuration, formatNumber, getDownloadUrl } from '../api';
+import {
+  fetchTrackComments,
+  formatBytes,
+  formatDuration,
+  formatNumber,
+  getDownloadUrl,
+  postTrackComment,
+} from '../api';
 
 export default function DownloadModal({
   track,
   formats = [],
+  user,
+  onRequireAuth,
   onClose,
   onPlay,
   onOpenShare,
@@ -23,8 +34,33 @@ export default function DownloadModal({
 }) {
   const [downloadedFmt, setDownloadedFmt] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [comments, setComments] = useState([]);
+  const [commentText, setCommentText] = useState('');
+  const [postingComment, setPostingComment] = useState(false);
+
+  useEffect(() => {
+    if (!track?.id) return;
+    fetchTrackComments(track.id).then(setComments).catch(() => {});
+  }, [track?.id]);
 
   if (!track) return null;
+
+  const handlePostComment = async (e) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    if (!user) {
+      onRequireAuth?.('Sign in or create an account to comment on tracks.');
+      return;
+    }
+    setPostingComment(true);
+    try {
+      const created = await postTrackComment(track.id, commentText.trim());
+      setComments((prev) => [created, ...prev]);
+      setCommentText('');
+    } finally {
+      setPostingComment(false);
+    }
+  };
 
   const trackFormats = formats.filter((f) =>
     (track.availableFormats || ['mp3', 'wav', 'flac', 'ogg', 'm4a']).includes(f.id)
@@ -172,6 +208,49 @@ export default function DownloadModal({
               )}
             </div>
           )}
+          {/* Track Comments Section */}
+          <div className="mt-6 pt-5 border-t border-white/10 space-y-4">
+            <h4 className="text-sm font-bold text-white flex items-center gap-2">
+              <MessageCircle className="w-4 h-4 text-emerald-400" />
+              Comments ({comments.length})
+            </h4>
+
+            <form onSubmit={handlePostComment} className="flex gap-2">
+              <input
+                type="text"
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder={user ? 'Share your thoughts on this track...' : 'Sign in to leave a comment...'}
+                className="flex-1 px-3.5 py-2 rounded-full bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                type="submit"
+                disabled={postingComment}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" /> Post
+              </button>
+            </form>
+
+            <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+              {comments.map((c) => (
+                <div key={c.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-xs font-semibold text-emerald-300">{c.author_name}</span>
+                    <span className="text-[10px] text-slate-500">
+                      {new Date(c.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">{c.message}</p>
+                </div>
+              ))}
+              {comments.length === 0 && (
+                <p className="text-xs text-slate-500 text-center py-3">
+                  No comments yet. Be the first to share your thoughts!
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

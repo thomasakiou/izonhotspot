@@ -17,17 +17,31 @@ import {
   Headphones,
   X,
   Lock,
+  Users,
+  Globe,
+  Ban,
+  UserCheck,
+  MessageSquareWarning,
 } from 'lucide-react';
 import {
+  adminClearVisitors,
   adminCreateTrack,
+  adminDeleteFeedback,
   adminDeleteTrack,
+  adminDeleteUser,
+  adminDeleteVisitor,
   adminLogin,
   adminPatchTrackStatus,
+  adminToggleUserStatus,
+  adminUpdateFeedbackStatus,
   adminUpdateSettings,
   adminUpdateTrack,
   createPlaylist,
   deletePlaylist,
+  fetchAdminFeedback,
   fetchAdminStats,
+  fetchAdminUsers,
+  fetchAdminVisitors,
   fetchTracks,
   formatNumber,
   getAdminToken,
@@ -48,6 +62,15 @@ export default function AdminPortal({
   const [tab, setTab] = useState('overview');
   const [stats, setStats] = useState(null);
   const [allTracks, setAllTracks] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [visitorData, setVisitorData] = useState({
+    totalVisitors: 0,
+    totalPageViews: 0,
+    todayVisitors: 0,
+    visitors: [],
+  });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -80,12 +103,18 @@ export default function AdminPortal({
 
   const loadAdminData = async () => {
     try {
-      const [s, t] = await Promise.all([
+      const [s, t, u, v, f] = await Promise.all([
         fetchAdminStats(),
         fetchTracks({ includeAll: 'true', sort: 'recent' }),
+        fetchAdminUsers(),
+        fetchAdminVisitors(),
+        fetchAdminFeedback(),
       ]);
       setStats(s);
       setAllTracks(t);
+      setUsersList(u);
+      setVisitorData(v);
+      setFeedbackList(f);
     } catch {
       setAdminToken('');
       setAuthed(false);
@@ -260,6 +289,41 @@ export default function AdminPortal({
     loadAdminData();
   };
 
+  const handleToggleUserStatus = async (u) => {
+    const next = u.status === 'suspended' ? 'active' : 'suspended';
+    await adminToggleUserStatus(u.id, next);
+    await loadAdminData();
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Delete account "${u.name}" (${u.email})? This removes their sessions and playlists.`)) return;
+    await adminDeleteUser(u.id);
+    await loadAdminData();
+    onRefreshPublic?.();
+  };
+
+  const handleDeleteVisitor = async (id) => {
+    await adminDeleteVisitor(id);
+    await loadAdminData();
+  };
+
+  const handleClearVisitors = async () => {
+    if (!window.confirm('Clear all visitor logs?')) return;
+    await adminClearVisitors();
+    await loadAdminData();
+  };
+
+  const handleToggleFeedbackStatus = async (item) => {
+    const next = item.status === 'resolved' ? 'open' : 'resolved';
+    await adminUpdateFeedbackStatus(item.id, next);
+    await loadAdminData();
+  };
+
+  const handleDeleteFeedback = async (id) => {
+    await adminDeleteFeedback(id);
+    await loadAdminData();
+  };
+
   if (!authed) {
     return (
       <div className="max-w-md mx-auto my-12 p-8 rounded-3xl bg-[#0e151d] border border-white/10 shadow-2xl">
@@ -370,6 +434,13 @@ export default function AdminPortal({
         {[
           { id: 'overview', label: 'Overview', icon: BarChart3 },
           { id: 'tracks', label: `Manage Tracks (${allTracks.length})`, icon: Music },
+          { id: 'users', label: `Accounts (${usersList.length})`, icon: Users },
+          { id: 'visitors', label: `Visitors (${visitorData.totalVisitors})`, icon: Globe },
+          {
+            id: 'feedback',
+            label: `Messages (${feedbackList.filter((f) => f.status === 'open').length})`,
+            icon: MessageSquareWarning,
+          },
           { id: 'playlists', label: `Playlists (${playlists.length})`, icon: ListMusic },
           { id: 'settings', label: 'Site Settings', icon: Settings },
         ].map((item) => {
@@ -414,9 +485,11 @@ export default function AdminPortal({
               <p className="text-[11px] text-slate-400 mt-1">MP3, WAV, FLAC, OGG & M4A</p>
             </div>
             <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-              <p className="text-xs text-slate-400">Community Likes</p>
-              <p className="text-3xl font-extrabold text-rose-400 mt-1">{formatNumber(stats.totalLikes)}</p>
-              <p className="text-[11px] text-slate-400 mt-1">{stats.totalPlaylists} active playlists</p>
+              <p className="text-xs text-slate-400">Visitors & Accounts</p>
+              <p className="text-3xl font-extrabold text-rose-400 mt-1">{formatNumber(stats.totalVisitors || 0)}</p>
+              <p className="text-[11px] text-slate-400 mt-1">
+                {formatNumber(stats.totalPageViews || 0)} views • {stats.totalUsers || 0} accounts
+              </p>
             </div>
           </div>
 
@@ -599,6 +672,257 @@ export default function AdminPortal({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB: ACCOUNTS (USERS) */}
+      {tab === 'users' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search accounts by name or email..."
+                className="w-full pl-10 pr-4 py-2 rounded-full bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <span className="text-xs text-slate-400">{usersList.length} registered accounts</span>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-white/[0.04] text-slate-400 uppercase text-[11px]">
+                <tr>
+                  <th className="p-3.5">Account</th>
+                  <th className="p-3.5">Activity</th>
+                  <th className="p-3.5">Joined</th>
+                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {usersList
+                  .filter((u) => {
+                    const q = userSearch.trim().toLowerCase();
+                    return !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+                  })
+                  .map((u) => (
+                    <tr key={u.id} className="hover:bg-white/[0.03]">
+                      <td className="p-3.5">
+                        <p className="font-semibold text-white">{u.name}</p>
+                        <p className="text-slate-400">{u.email}</p>
+                      </td>
+                      <td className="p-3.5 text-slate-300">
+                        {u.tracks_count} uploads • {u.playlists_count} playlists • {u.likes_count} likes
+                      </td>
+                      <td className="p-3.5 text-slate-400">
+                        {new Date(u.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize ${
+                            u.status === 'suspended'
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                          }`}
+                        >
+                          {u.status || 'active'}
+                        </span>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleToggleUserStatus(u)}
+                            title={u.status === 'suspended' ? 'Activate Account' : 'Suspend Account'}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                              u.status === 'suspended'
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                            }`}
+                          >
+                            {u.status === 'suspended' ? (
+                              <>
+                                <UserCheck className="w-3.5 h-3.5" /> Activate
+                              </>
+                            ) : (
+                              <>
+                                <Ban className="w-3.5 h-3.5" /> Suspend
+                              </>
+                            )}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteUser(u)}
+                            title="Delete Account"
+                            className="p-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                {usersList.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-slate-400">
+                      No registered user accounts yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: VISITORS */}
+      {tab === 'visitors' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+              <p className="text-xs text-slate-400">Unique Visitors</p>
+              <p className="text-2xl font-extrabold text-white mt-1">{formatNumber(visitorData.totalVisitors)}</p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+              <p className="text-xs text-slate-400">Total Page Views</p>
+              <p className="text-2xl font-extrabold text-emerald-400 mt-1">{formatNumber(visitorData.totalPageViews)}</p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-400">Active Today</p>
+                <p className="text-2xl font-extrabold text-amber-400 mt-1">{formatNumber(visitorData.todayVisitors)}</p>
+              </div>
+              {visitorData.visitors.length > 0 && (
+                <button
+                  onClick={handleClearVisitors}
+                  className="px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
+                >
+                  Clear Logs
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-white/[0.04] text-slate-400 uppercase text-[11px]">
+                <tr>
+                  <th className="p-3.5">IP & Device</th>
+                  <th className="p-3.5">Last Page</th>
+                  <th className="p-3.5">Linked Account</th>
+                  <th className="p-3.5">Visits</th>
+                  <th className="p-3.5">Last Seen</th>
+                  <th className="p-3.5 text-right">Remove</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {visitorData.visitors.map((v) => (
+                  <tr key={v.id} className="hover:bg-white/[0.03]">
+                    <td className="p-3.5 max-w-[220px]">
+                      <p className="font-semibold text-white">{v.ip_address || 'Unknown IP'}</p>
+                      <p className="text-[11px] text-slate-400 truncate" title={v.user_agent}>
+                        {v.user_agent || 'Browser'}
+                      </p>
+                    </td>
+                    <td className="p-3.5 text-emerald-300 font-mono">{v.page}</td>
+                    <td className="p-3.5">
+                      {v.user_email ? (
+                        <div>
+                          <p className="text-white font-medium">{v.user_name}</p>
+                          <p className="text-[11px] text-slate-400">{v.user_email}</p>
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">Guest</span>
+                      )}
+                    </td>
+                    <td className="p-3.5 font-semibold text-amber-300">{v.visit_count}</td>
+                    <td className="p-3.5 text-slate-400">
+                      {new Date(v.last_seen).toLocaleString()}
+                    </td>
+                    <td className="p-3.5 text-right">
+                      <button
+                        onClick={() => handleDeleteVisitor(v.id)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {visitorData.visitors.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
+                      No visitor activity recorded yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: MESSAGES / FEEDBACK */}
+      {tab === 'feedback' && (
+        <div className="space-y-3">
+          {feedbackList.length === 0 ? (
+            <div className="p-10 text-center rounded-2xl bg-white/[0.02] border border-white/10 text-slate-400 text-xs">
+              No messages or upload issue reports from users yet.
+            </div>
+          ) : (
+            feedbackList.map((item) => (
+              <div
+                key={item.id}
+                className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-semibold">
+                      {item.category}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                        item.status === 'resolved'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                    <span className="text-xs font-semibold text-white">{item.sender_name}</span>
+                    {item.sender_email && (
+                      <span className="text-xs text-slate-400">({item.sender_email})</span>
+                    )}
+                    <span className="text-[11px] text-slate-500">
+                      {new Date(item.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{item.message}</p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => handleToggleFeedbackStatus(item)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                      item.status === 'resolved'
+                        ? 'bg-white/5 border-white/10 text-slate-300'
+                        : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    }`}
+                  >
+                    {item.status === 'resolved' ? 'Reopen' : 'Mark Resolved'}
+                  </button>
+                  <button
+                    onClick={() => handleDeleteFeedback(item.id)}
+                    className="p-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
 

@@ -19,6 +19,7 @@ import {
   Sun,
   Moon,
   Share2,
+  MessageSquareWarning,
 } from 'lucide-react';
 import {
   createPlaylist,
@@ -33,6 +34,7 @@ import {
   recordPlay,
   resolveAssetUrl,
   toggleLike,
+  trackVisitor,
   updatePlaylist,
 } from './api';
 import PlayerBar from './components/PlayerBar';
@@ -42,6 +44,7 @@ import UploadModal from './components/UploadModal';
 import AdminPortal from './components/AdminPortal';
 import AuthModal from './components/AuthModal';
 import ShareModal from './components/ShareModal';
+import FeedbackModal from './components/FeedbackModal';
 
 const ADMIN_PATH = '/izon-admin';
 
@@ -88,6 +91,7 @@ export default function App() {
   // Modals & Drawers
   const [downloadTrack, setDownloadTrack] = useState(null);
   const [shareItem, setShareItem] = useState(null);
+  const [feedbackModal, setFeedbackModal] = useState({ open: false, category: 'General Feedback' });
   const [showUpload, setShowUpload] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
@@ -164,6 +168,9 @@ export default function App() {
 
   useEffect(() => {
     loadAll();
+    if (window.location.pathname !== ADMIN_PATH) {
+      trackVisitor(window.location.pathname + window.location.search);
+    }
   }, [sortBy]);
 
   const currentTrack = useMemo(
@@ -600,6 +607,16 @@ export default function App() {
             <Upload className="w-4 h-4" />
             Add Izon Music
           </button>
+          <button
+            onClick={() => {
+              setFeedbackModal({ open: true, category: 'General Feedback' });
+              setMobileMenuOpen(false);
+            }}
+            className="mt-2 w-full py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <MessageSquareWarning className="w-3.5 h-3.5 text-amber-400" />
+            Help / Message Admin
+          </button>
         </aside>
 
         {/* Center Main Content */}
@@ -987,7 +1004,7 @@ export default function App() {
                         ? `Search Results (${filteredTracks.length})`
                         : selectedGenre !== 'All'
                         ? `${selectedGenre} (${filteredTracks.length})`
-                        : 'Trending Izon & Ijaw Music'}
+                        : 'Trending Izon Music'}
                     </h2>
                     <span className="text-xs text-slate-400">{filteredTracks.length} tracks</span>
                   </div>
@@ -1101,6 +1118,10 @@ export default function App() {
         <DownloadModal
           track={downloadTrack}
           formats={meta.formats}
+          user={user}
+          onRequireAuth={(reason) =>
+            setAuthModal({ open: true, mode: 'login', reason })
+          }
           onClose={() => setDownloadTrack(null)}
           onPlay={(t) => playTrack(t, tracks)}
           onOpenShare={(t) => {
@@ -1115,6 +1136,14 @@ export default function App() {
         <ShareModal item={shareItem} onClose={() => setShareItem(null)} />
       )}
 
+      {feedbackModal.open && (
+        <FeedbackModal
+          user={user}
+          initialCategory={feedbackModal.category}
+          onClose={() => setFeedbackModal({ open: false, category: 'General Feedback' })}
+        />
+      )}
+
       {toast && (
         <div className="fixed bottom-24 right-5 z-50 px-4 py-2.5 rounded-full bg-emerald-500 text-slate-950 font-bold text-xs shadow-2xl">
           {toast}
@@ -1127,6 +1156,10 @@ export default function App() {
           formats={meta.formats}
           onClose={() => setShowUpload(false)}
           onUploaded={() => loadAll()}
+          onReportIssue={() => {
+            setShowUpload(false);
+            setFeedbackModal({ open: true, category: 'Upload Issue' });
+          }}
         />
       )}
 
