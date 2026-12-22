@@ -109,14 +109,31 @@ export async function fetchTracks(params = {}) {
   return Array.isArray(data) ? data.map(normalizeTrack) : [];
 }
 
+async function parseResponse(res, fallbackMsg) {
+  const text = await res.text();
+  try {
+    const data = JSON.parse(text);
+    if (!res.ok) throw new Error(data.error || `${fallbackMsg} (HTTP ${res.status})`);
+    return data;
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      throw new Error(
+        res.status === 413
+          ? 'File is too large for the server proxy (HTTP 413). Increase Nginx client_max_body_size to 60M.'
+          : `${fallbackMsg} (HTTP ${res.status})`
+      );
+    }
+    throw err;
+  }
+}
+
 export async function uploadTrack(formData) {
   const res = await fetch(`${API_BASE}/tracks`, {
     method: 'POST',
     headers: userAuthHeaders(),
     body: formData,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Upload failed');
+  const data = await parseResponse(res, 'Upload failed');
   return normalizeTrack(data);
 }
 
@@ -210,8 +227,7 @@ export async function adminCreateTrack(formData) {
     headers: { Authorization: `Bearer ${getAdminToken()}` },
     body: formData,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to add track');
+  const data = await parseResponse(res, 'Failed to add track');
   return normalizeTrack(data);
 }
 
@@ -221,8 +237,7 @@ export async function adminUpdateTrack(id, formData) {
     headers: { Authorization: `Bearer ${getAdminToken()}` },
     body: formData,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Update failed');
+  const data = await parseResponse(res, 'Update failed');
   return normalizeTrack(data);
 }
 

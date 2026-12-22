@@ -166,7 +166,7 @@ export default function AdminPortal({
       fd.append('title', newTrack.title.trim());
       fd.append('artist', newTrack.artist.trim());
       fd.append('album', newTrack.album.trim() || 'Single');
-      fd.append('genre', newTrack.genre);
+      fd.append('genre', newTrack.genre || genres[0] || 'Owigiri');
       fd.append('year', String(newTrack.year));
       fd.append('status', newTrack.status);
       fd.append('featured', String(Boolean(newTrack.featured)));
