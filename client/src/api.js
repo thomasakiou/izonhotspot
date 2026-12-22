@@ -357,9 +357,7 @@ export async function postTrackComment(trackId, message) {
     headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ message }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to post comment');
-  return data;
+  return parseResponse(res, 'Failed to post comment');
 }
 
 export async function sendFeedbackToAdmin(payload) {
@@ -368,9 +366,7 @@ export async function sendFeedbackToAdmin(payload) {
     headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to send message');
-  return data;
+  return parseResponse(res, 'Failed to send message');
 }
 
 export async function fetchAdminFeedback() {
